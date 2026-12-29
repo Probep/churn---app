@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>¿Se va el cliente?</title>
+<style>
+  body { font-family: sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; padding-top: 60px; }
+  .card { background: #1e293b; padding: 30px; border-radius: 16px; width: 320px; text-align: center; }
+  input { width: 90%; padding: 12px; margin: 8px 0; border-radius: 10px; border: none; font-size: 16px; }
+  button { width: 100%; padding: 14px; background: #22c55e; border: none; border-radius: 10px; font-size: 18px; font-weight: bold; cursor: pointer; }
+  #resultado { margin-top: 20px; font-size: 22px; font-weight: bold; }
+  .va { color: #ef4444; }
+  .queda { color: #22c55e; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🤖 ¿Se va el cliente?</h1>
+  <p>Modelo entrenado con PostgreSQL</p>
+  <input id="meses" type="number" placeholder="Meses como cliente" value="1">
+  <input id="gasto" type="number" placeholder="Gasto mensual $" value="90">
+  <button onclick="predecir()">Predecir</button>
+  <div id="resultado"></div>
+</div>
+
+<script>
+async function predecir() {
+  const meses = document.getElementById('meses').value;
+  const gasto = document.getElementById('gasto').value;
+  const res = await fetch(`/predict?meses=${meses}&gasto=${gasto}`);
+  const data = await res.json();
+  const pct = (data.probabilidad_churn * 100).toFixed(1);
+  const el = document.getElementById('resultado');
+  if (data.prediccion === 'SE VA') {
+    el.innerHTML = `<span class="va">🚨 SE VA<br>${pct}% de probabilidad</span>`;
+  } else {
+    el.innerHTML = `<span class="queda">✅ SE QUEDA<br>${pct}% de probabilidad</span>`;
+  }
+}
+</script>
+</body>
+</html>
