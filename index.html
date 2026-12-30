@@ -2,15 +2,29 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>¿Se va el cliente?</title>
 <style>
-  body { font-family: sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; padding-top: 60px; }
-  .card { background: #1e293b; padding: 30px; border-radius: 16px; width: 320px; text-align: center; }
+  body { font-family: sans-serif; background: #0f172a; color: white; display: flex; justify-content: center; padding: 30px 10px; }
+  .card { background: #1e293b; padding: 30px; border-radius: 16px; width: 340px; text-align: center; }
   input { width: 90%; padding: 12px; margin: 8px 0; border-radius: 10px; border: none; font-size: 16px; }
   button { width: 100%; padding: 14px; background: #22c55e; border: none; border-radius: 10px; font-size: 18px; font-weight: bold; cursor: pointer; }
   #resultado { margin-top: 20px; font-size: 22px; font-weight: bold; }
   .va { color: #ef4444; }
   .queda { color: #22c55e; }
+
+  /* GRÁFICA */
+  .barra-fondo { background: #334155; height: 22px; border-radius: 20px; overflow: hidden; margin-top: 12px; display: none; }
+  #barra { height: 100%; width: 0%; background: #22c55e; transition: width 0.8s; }
+  #etiqueta-barra { font-size: 13px; color: #cbd5e1; margin-top: 5px; display: none; }
+
+  /* HISTORIAL */
+  h3 { margin-top: 28px; font-size: 16px; }
+  #historial { text-align: left; font-size: 14px; }
+  .item { background: #0f172a; padding: 10px; border-radius: 10px; margin: 6px 0; display: flex; justify-content: space-between; }
+  .item.va { border-left: 4px solid #ef4444; }
+  .item.queda { border-left: 4px solid #22c55e; }
+  #limpiar { background: #334155; font-size: 13px; padding: 8px; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -21,9 +35,19 @@
   <input id="gasto" type="number" placeholder="Gasto mensual $" value="90">
   <button onclick="predecir()">Predecir</button>
   <div id="resultado"></div>
+
+  <div class="barra-fondo" id="barra-fondo"><div id="barra"></div></div>
+  <div id="etiqueta-barra"></div>
+
+  <h3>📋 Historial</h3>
+  <div id="historial"></div>
+  <button id="limpiar" onclick="limpiar()">Borrar historial</button>
 </div>
 
 <script>
+let historial = JSON.parse(localStorage.getItem('historial_churn') || '[]');
+mostrarHistorial();
+
 async function predecir() {
   const meses = document.getElementById('meses').value;
   const gasto = document.getElementById('gasto').value;
@@ -31,11 +55,44 @@ async function predecir() {
   const data = await res.json();
   const pct = (data.probabilidad_churn * 100).toFixed(1);
   const el = document.getElementById('resultado');
+
+  // Gráfica
+  const barra = document.getElementById('barra');
+  const fondo = document.getElementById('barra-fondo');
+  const etiqueta = document.getElementById('etiqueta-barra');
+  fondo.style.display = 'block';
+  etiqueta.style.display = 'block';
+  barra.style.width = pct + '%';
+  barra.style.background = data.prediccion === 'SE VA' ? '#ef4444' : '#22c55e';
+  etiqueta.innerText = pct + '% de riesgo de que se vaya';
+
   if (data.prediccion === 'SE VA') {
     el.innerHTML = `<span class="va">🚨 SE VA<br>${pct}% de probabilidad</span>`;
   } else {
     el.innerHTML = `<span class="queda">✅ SE QUEDA<br>${pct}% de probabilidad</span>`;
   }
+
+  // Guardar en historial
+  historial.unshift({ meses, gasto, pct, pred: data.prediccion, hora: new Date().toLocaleTimeString() });
+  historial = historial.slice(0, 10);
+  localStorage.setItem('historial_churn', JSON.stringify(historial));
+  mostrarHistorial();
+}
+
+function mostrarHistorial() {
+  const div = document.getElementById('historial');
+  if (historial.length === 0) { div.innerHTML = '<p style="color:#94a3b8">Aún no hay predicciones</p>'; return; }
+  div.innerHTML = historial.map(h => `
+    <div class="item ${h.pred === 'SE VA' ? 'va' : 'queda'}">
+      <span>${h.meses} meses · $${h.gasto}</span>
+      <b>${h.pred === 'SE VA' ? '🚨' : '✅'} ${h.pct}%</b>
+    </div>`).join('');
+}
+
+function limpiar() {
+  historial = [];
+  localStorage.removeItem('historial_churn');
+  mostrarHistorial();
 }
 </script>
 </body>
