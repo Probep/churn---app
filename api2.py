@@ -3,6 +3,8 @@ import json
 import math
 import os
 from fastapi import FastAPI
+import psycopg2
+from psycopg2.extras import RealDictCursor
 
 app = FastAPI()
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,26 +23,31 @@ w1 = modelo["w1"]
 w2 = modelo["w2"]
 b = modelo["b"]
 
-ARCHIVO_HISTORIAL = "historial.json"
+DATABASE_URL = os.environ.get("DATABASE_URL")
+
+def get_conn():
+    return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+
+try:
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS historial (
+            id SERIAL PRIMARY KEY,
+            meses FLOAT,
+            gasto FLOAT,
+            pct FLOAT,
+            pred TEXT,
+            creado TIMESTAMP DEFAULT NOW()
+        )
+    """)
+    conn.commit()
+    conn.close()
+except Exception as e:
+    print("Error creando tabla:", e)
 
 def sigmoid(z):
     return 1 / (1 + math.exp(-z))
-
-def cargar_historial():
-    if not os.path.exists(ARCHIVO_HISTORIAL):
-        return []
-    try:
-        with open(ARCHIVO_HISTORIAL) as f:
-            return json.load(f)
-    except:
-        return []
-
-def guardar_historial(item):
-    h = cargar_historial()
-    h.insert(0, item)
-    h = h[:20]  # solo últimas 20
-    with open(ARCHIVO_HISTORIAL, "w") as f:
-        json.dump(h, f)
 
 @app.get("/predict")
 def predict(meses: float, gasto: float):
@@ -51,13 +58,14 @@ def predict(meses: float, gasto: float):
     pred = "SE VA" if prob > 0.5 else "SE QUEDA"
     pct = round(prob * 100, 1)
 
-    # Guardar en servidor
-    guardar_historial({
-        "meses": meses,
-        "gasto": gasto,
-        "pct": pct,
-        "pred": pred
-    })
+    try:
+        conn = get_conn()
+        cur = conn.cursor()
+        cur.execute("INSERT INTO historial (meses, gasto, pct, pred) VALUES (%s,%s,%s,%s)", (meses, gasto, pct, pred))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print("Error guardando:", e)
 
     return {
         "meses": meses,
@@ -68,7 +76,16 @@ def predict(meses: float, gasto: float):
 
 @app.get("/historial")
 def historial():
-    return cargar_historial()
+    try:
+        conn = get_conn()
+        cur = conn.cursor()
+        cur.execute("SELECT meses, gasto, pct, pred FROM historial ORDER BY id DESC LIMIT 20")
+        rows = cur.fetchall()
+        conn.close()
+        return rows
+    except Exception as e:
+        print(e)
+        return []
 
 @app.get("/")
 def home():
